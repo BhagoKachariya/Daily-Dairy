@@ -3,14 +3,15 @@ import { createRoot } from 'react-dom/client';
 import { CalendarDays, Clock3, Coffee, Timer, TrendingUp, Trash2, BriefcaseBusiness, ChevronLeft, ChevronRight } from 'lucide-react';
 import './style.css';
 
-const TARGET = 510 * 60;
-const BREAKS = 45 * 60;
+const TARGET_DEFAULT = 510 * 60;
+const BREAKS_DEFAULT = 45 * 60;
 const fmt = n => { n = Math.max(0, n); const h = Math.floor(n / 3600); const m = Math.floor((n % 3600) / 60); const s = Math.floor(n % 60); return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`; };
 const toSec = t => { if (!t) return null; const [h, m, s = '0'] = t.split(':').map(Number); return h * 3600 + m * 60 + s; };
 const duration = (a, b) => { if (a == null || b == null) return 0; return (b - a + 86400) % 86400; };
 const today = () => new Date().toLocaleDateString('en-CA');
 const nowTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; };
 const prettyDate = d => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+const hhmm = s => { if (!s) return '-'; const h = Math.floor(s / 3600) % 24; const m = Math.floor((s % 3600) / 60); return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`; };
 
 function App() {
   const [records, setRecords] = useState(() => JSON.parse(localStorage.getItem('office-hours-records') || '[]'));
@@ -18,10 +19,21 @@ function App() {
   const [inTime, setInTime] = useState('09:30:00');
   const [outTime, setOutTime] = useState(nowTime());
   const [month, setMonth] = useState(today().slice(0, 7));
+  const [settings, setSettings] = useState(() => {
+    const s = JSON.parse(localStorage.getItem('office-hours-settings') || '{}');
+    return {
+      targetHours: s.targetHours ?? 8,
+      targetMinutes: s.targetMinutes ?? 30,
+      breakMinutes: s.breakMinutes ?? 45,
+    };
+  });
 
   useEffect(() => localStorage.setItem('office-hours-records', JSON.stringify(records)), [records]);
+  useEffect(() => localStorage.setItem('office-hours-settings', JSON.stringify(settings)), [settings]);
   useEffect(() => { const t = setInterval(() => setOutTime(nowTime()), 1000); return () => clearInterval(t); }, []);
 
+  const TARGET = (settings.targetHours * 60 + settings.targetMinutes) * 60;
+  const BREAKS = settings.breakMinutes * 60;
   const elapsed = duration(toSec(inTime), toSec(outTime));
   const worked = Math.max(0, elapsed - BREAKS);
   const remaining = Math.max(0, TARGET - worked);
@@ -72,24 +84,39 @@ function App() {
               <div className="hero-col">
                 <div className="hero-kicker">NET WORKING TIME</div>
                 <strong className="hero-big">{fmt(worked)}</strong>
-                <div className="hero-note">After 45 min break deduction</div>
+                <div className="hero-note">After {settings.breakMinutes} min break deduction</div>
               </div>
               <div className="hero-col center">
                 <div className="hero-kicker">DAILY WORK TARGET</div>
                 <div className="hero-ring" style={{ '--progress': `${dayProgress}%` }}>
                   <div><strong>{dayProgress}%</strong><small>completed</small></div>
                 </div>
-                <span className="hero-label">8h 30m / day</span>
+                <span className="hero-label">{settings.targetHours}h {String(settings.targetMinutes).padStart(2,'0')}m / day</span>
                 <p className="hero-sub">Track your hours. Know exactly when your workday is complete.</p>
               </div>
               <div className="hero-col">
                 <div className="hero-kicker">TIME REMAINING</div>
                 <strong className="hero-big">{remaining === 0 ? `+ ${fmt(extra)} extra` : fmt(remaining)}</strong>
-                <div className="hero-note">{remaining === 0 ? 'Daily target completed' : 'To complete 8h 30m target'}</div>
+                <div className="hero-note">{remaining === 0 ? 'Daily target completed' : `To complete ${settings.targetHours}h ${String(settings.targetMinutes).padStart(2,'0')}m target`}</div>
               </div>
             </section>
             <section className="stats">
-              <div className="stat-card"><div className="stat-top"><span>Break time</span><Coffee size={17} /></div><strong>45 min</strong><small>30 min lunch · 15 min tea</small></div>
+              <div className="stat-card"><div className="stat-top"><span>Break time</span><Coffee size={17} /></div><strong>{settings.breakMinutes} min</strong><small>Auto-deducted from duration</small></div>
+              <div className="stat-card stat-card--checkout"><div className="stat-top"><span>Check-out at</span><Clock3 size={17} /></div><strong>{hhmm(toSec(inTime) + TARGET + BREAKS)}</strong><small>To complete target</small></div>
+            </section>
+            <section className="panel">
+              <div className="panel-heading">
+                <div><h2>Settings</h2><p>Adjust your daily work target and break time.</p></div>
+              </div>
+              <div className="form-grid">
+                <label><span>Target hours</span><input type="number" min="1" max="24" value={settings.targetHours} onChange={e=>setSettings({...settings,targetHours:Math.max(1,Math.min(24,parseInt(e.target.value)||1))})} /></label>
+                <label><span>Target minutes</span><input type="number" min="0" max="59" value={settings.targetMinutes} onChange={e=>setSettings({...settings,targetMinutes:Math.max(0,Math.min(59,parseInt(e.target.value)||0))})} /></label>
+                <label><span>Break minutes</span><input type="number" min="0" max="120" value={settings.breakMinutes} onChange={e=>setSettings({...settings,breakMinutes:Math.max(0,Math.min(120,parseInt(e.target.value)||0))})} /></label>
+              </div>
+              <div className="break-strip">
+                <div><span>Daily target</span><strong>{settings.targetHours}h {String(settings.targetMinutes).padStart(2,'0')}m</strong><small>Per workday</small></div>
+                <div><span>Break deduction</span><strong>{settings.breakMinutes} min</strong><small>Auto-deducted</small></div>
+              </div>
             </section>
             <section className="panel">
               <div className="panel-heading">
@@ -110,7 +137,7 @@ function App() {
               </div>
               <div className="calculation">
                 <div><span>Office duration</span><b>{fmt(elapsed)}</b></div>
-                <div><span>Break deduction</span><b>− 45 min</b></div>
+                <div><span>Break deduction</span><b>− {settings.breakMinutes} min</b></div>
                 <div className="net"><span>Net working time</span><b>{fmt(worked)}</b></div>
                 <div className="remaining-line"><span>{remaining === 0 ? 'Daily target achieved' : 'Still needed to reach target'}</span><b>{remaining === 0 ? `+ ${fmt(extra)} extra` : fmt(remaining)}</b></div>
               </div>
@@ -128,16 +155,17 @@ function App() {
               {latest.length ? (
                 <div className="table-wrap">
                   <table>
-                    <thead>
-                      <tr><th>Date</th><th>Clock in</th><th>Clock out</th><th>Net hours</th><th>Status</th></tr>
-                    </thead>
-                    <tbody>
-                      {latest.map(r => (
-                        <tr key={r.date}>
-                          <td>{prettyDate(r.date)}</td>
-                          <td>{r.inTime}</td>
-                          <td>{r.outTime}</td>
-                          <td><b>{fmt(r.worked)}</b></td>
+<thead>
+                  <tr><th>Date</th><th>Clock in</th><th>Check-out at</th><th>Clock out</th><th>Net hours</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  {latest.map(r => (
+                    <tr key={r.date}>
+                      <td>{prettyDate(r.date)}</td>
+                      <td>{r.inTime}</td>
+                      <td><b>{hhmm(toSec(r.inTime) + TARGET + BREAKS)}</b></td>
+                      <td>{r.outTime}</td>
+                      <td><b>{fmt(r.worked)}</b></td>
                           <td><span className={`status ${r.worked >= TARGET ? 'done' : 'short'}`}>{r.worked >= TARGET ? 'Completed' : 'Short by ' + fmt(TARGET - r.worked)}</span></td>
                         </tr>
                       ))}
@@ -164,7 +192,7 @@ function App() {
               <section className="stats">
                 <div className="stat-card"><div className="stat-top"><span>Days recorded</span><CalendarDays size={17} /></div><strong>{monthRows.length}</strong><small>Attendance entries</small></div>
                 <div className="stat-card"><div className="stat-top"><span>Total net hours</span><Clock3 size={17} /></div><strong>{fmt(monthTotal)}</strong><small>Across recorded days</small></div>
-                <div className="stat-card"><div className="stat-top"><span>Daily average</span><TrendingUp size={17} /></div><strong>{fmt(avg)}</strong><small>Target: 8h 30m per day</small></div>
+                <div className="stat-card"><div className="stat-top"><span>Daily average</span><TrendingUp size={17} /></div><strong>{fmt(avg)}</strong><small>Target: {settings.targetHours}h {String(settings.targetMinutes).padStart(2,'0')}m per day</small></div>
               </section>
               <section className="stats">
                 <div className="stat-card"><div className="stat-top"><span>Days in month</span><CalendarDays size={17} /></div><strong>{daysInMonth}</strong><small>Total calendar days</small></div>
