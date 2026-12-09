@@ -14,7 +14,16 @@ const hhmm = s => { if (!s) return '-'; const h = Math.floor(s / 3600) % 24; con
 
 function App() {
   const [records, setRecords] = useState(() => JSON.parse(localStorage.getItem('office-hours-records') || '[]'));
-  const [inTime, setInTime] = useState('09:30:00');
+  
+  const getInitialInTime = () => {
+    const saved = JSON.parse(localStorage.getItem('office-hours-records') || '[]');
+    const todayRecord = saved.find(r => r.date === today());
+    if (todayRecord) return todayRecord.inTime;
+    const lastRecord = saved.sort((a, b) => b.date.localeCompare(a.date))[0];
+    return lastRecord?.inTime || '09:30:00';
+  };
+
+  const [inTime, setInTime] = useState(getInitialInTime);
   const [outTime, setOutTime] = useState(nowTime());
   const [note, setNote] = useState('');
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -26,6 +35,14 @@ function App() {
   useEffect(() => localStorage.setItem('office-hours-records', JSON.stringify(records)), [records]);
   useEffect(() => localStorage.setItem('office-hours-settings', JSON.stringify(settings)), [settings]);
   useEffect(() => { const t = setInterval(() => setOutTime(nowTime()), 1000); return () => clearInterval(t); }, []);
+
+  // Load today's record inTime when records change
+  useEffect(() => {
+    const todayRecord = records.find(r => r.date === today());
+    if (todayRecord) {
+      setInTime(todayRecord.inTime);
+    }
+  }, [records]);
 
   const TARGET = (settings.targetHours * 60 + settings.targetMinutes) * 60;
   const BREAKS = settings.breakMinutes * 60;
