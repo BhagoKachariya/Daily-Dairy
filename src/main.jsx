@@ -1,11 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CalendarDays, Clock3, Coffee, Timer, TrendingUp, Trash2, BriefcaseBusiness, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { CalendarDays, Clock3, Coffee, Timer, TrendingUp, ChevronLeft, ChevronRight, Download, BriefcaseBusiness } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import './style.css';
 
-const TARGET_DEFAULT = 510 * 60;
-const BREAKS_DEFAULT = 45 * 60;
 const fmt = n => { n = Math.max(0, n); const h = Math.floor(n / 3600); const m = Math.floor((n % 3600) / 60); const s = Math.floor(n % 60); return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`; };
 const toSec = t => { if (!t) return null; const [h, m, s = '0'] = t.split(':').map(Number); return h * 3600 + m * 60 + s; };
 const duration = (a, b) => { if (a == null || b == null) return 0; return (b - a + 86400) % 86400; };
@@ -22,11 +20,7 @@ function App() {
   const [month, setMonth] = useState(today().slice(0, 7));
   const [settings, setSettings] = useState(() => {
     const s = JSON.parse(localStorage.getItem('office-hours-settings') || '{}');
-    return {
-      targetHours: s.targetHours ?? 8,
-      targetMinutes: s.targetMinutes ?? 30,
-      breakMinutes: s.breakMinutes ?? 45,
-    };
+    return { targetHours: s.targetHours ?? 8, targetMinutes: s.targetMinutes ?? 30, breakMinutes: s.breakMinutes ?? 45 };
   });
 
   useEffect(() => localStorage.setItem('office-hours-records', JSON.stringify(records)), [records]);
@@ -41,6 +35,7 @@ function App() {
   const extra = Math.max(0, worked - TARGET);
   const selected = records.find(r => r.date === today());
   const dayProgress = Math.min(100, Math.round(worked / TARGET * 100));
+  const checkoutTime = hhmm(toSec(inTime) + TARGET + BREAKS);
 
   const save = () => {
     if (!inTime || !outTime) { alert('Please enter both clock-in and clock-out times.'); return; }
@@ -51,21 +46,11 @@ function App() {
   };
 
   const exportToExcel = () => {
-    if (records.length === 0) {
-      alert('No records to export.');
-      return;
-    }
+    if (records.length === 0) { alert('No records to export.'); return; }
     const wsData = [
       ['Date', 'Clock In', 'Clock Out', 'Office Duration', 'Break Deduction (min)', 'Net Working Time', 'Note', 'Target Met'],
       ...records.sort((a, b) => a.date.localeCompare(b.date)).map(r => [
-        prettyDate(r.date),
-        r.inTime,
-        r.outTime,
-        fmt(r.elapsed),
-        settings.breakMinutes,
-        fmt(r.worked),
-        r.note || '',
-        r.worked >= TARGET ? 'Yes' : 'No'
+        prettyDate(r.date), r.inTime, r.outTime, fmt(r.elapsed), settings.breakMinutes, fmt(r.worked), r.note || '', r.worked >= TARGET ? 'Yes' : 'No'
       ])
     ];
     const wb = XLSX.utils.book_new();
@@ -86,151 +71,240 @@ function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-icon"><BriefcaseBusiness size={20} /></div>
-          <div><b>Office Hours</b><small>PERSONAL TIME TRACKER</small></div>
-        </div>
-        <div className="side-note">
-          <div className="note-icon"><Coffee size={17} /></div>
-          <b>Breaks are fixed</b>
-          <p>30 min lunch + 15 min tea break are automatically deducted from your office duration.</p>
-        </div>
-        <div className="sidebar-foot">Made for a more balanced workday <span>✦</span></div>
-      </aside>
-      <main className="main">
-        <header className="topbar">
-          <div>
-            <div className="eyebrow">OFFICE HOURS</div>
-            <h1>Daily overview</h1>
+          <div className="brand-text">
+            <h1>Office Hours</h1>
+            <span>PERSONAL TIME TRACKER</span>
           </div>
-          <div className="today-chip"><CalendarDays size={16} /> {prettyDate(today())}</div>
+        </div>
+
+        <div className="sidebar-section">
+          <div className="section-title">Today</div>
+          <div className="card">
+            <div className="card-header">
+              <span className="card-title">Live Summary</span>
+            </div>
+            <div className="metric">
+              <span className="metric-label"><span className="icon-sm"><Clock3 size={16} /></span>Net Working Time</span>
+              <span className="metric-value accent">{fmt(worked)}</span>
+            </div>
+            <div className="metric">
+              <span className="metric-label"><span className="icon-sm"><Timer size={16} /></span>Time Remaining</span>
+              <span className="metric-value good">{remaining === 0 ? `+ ${fmt(extra)} extra` : fmt(remaining)}</span>
+            </div>
+            <div className="metric">
+              <span className="metric-label"><span className="icon-sm"><Clock3 size={16} /></span>Clock In</span>
+              <span className="metric-value">{inTime}</span>
+            </div>
+            <div className="metric">
+              <span className="metric-label"><span className="icon-sm"><Clock3 size={16} /></span>Clock Out</span>
+              <span className="metric-value live">{outTime}</span>
+            </div>
+            <button className="btn btn-primary" onClick={save} style={{marginTop: 'calc(var(--spacing) * 3)'}}>
+              {selected ? 'Update Today' : 'Save Today'}
+            </button>
+          </div>
+        </div>
+
+        <div className="sidebar-section">
+          <div className="section-title">Settings</div>
+          <div className="card">
+            <div className="form-row">
+              <div className="form-field">
+                <label className="form-label">Target Hours</label>
+                <input className="input" type="number" min="1" max="24" value={settings.targetHours} onChange={e=>setSettings({...settings,targetHours:Math.max(1,Math.min(24,parseInt(e.target.value)||1))})} />
+              </div>
+              <div className="form-field">
+                <label className="form-label">Target Minutes</label>
+                <input className="input" type="number" min="0" max="59" value={settings.targetMinutes} onChange={e=>setSettings({...settings,targetMinutes:Math.max(0,Math.min(59,parseInt(e.target.value)||0))})} />
+              </div>
+            </div>
+            <div className="form-field" style={{marginTop: 'calc(var(--spacing) * 3)'}}>
+              <label className="form-label">Break Minutes</label>
+              <input className="input" type="number" min="0" max="120" value={settings.breakMinutes} onChange={e=>setSettings({...settings,breakMinutes:Math.max(0,Math.min(120,parseInt(e.target.value)||0))})} />
+            </div>
+          </div>
+        </div>
+
+        <div className="sidebar-foot" style={{marginTop: 'auto', color: 'var(--color-faint)', fontSize: '11px', paddingTop: 'calc(var(--spacing) * 8)'}}>
+          Made for a more balanced workday <span style={{color: 'var(--color-warn)'}}>✦</span>
+        </div>
+      </aside>
+
+      <main className="main">
+        <header className="page-header">
+          <div>
+            <h1 className="page-title">Daily Overview</h1>
+            <p className="page-subtitle">Track your office hours and stay on target</p>
+          </div>
+          <div className="date-badge"><CalendarDays size={16} /> {prettyDate(today())}</div>
         </header>
 
-        <div className="two-col">
-          <div className="col-left">
-            <section className="hero">
-              <div className="hero-col">
-                <div className="hero-kicker">NET WORKING TIME</div>
-                <strong className="hero-big">{fmt(worked)}</strong>
-                <div className="hero-note">After {settings.breakMinutes} min break deduction</div>
-              </div>
-              <div className="hero-col center">
-                <div className="hero-kicker">DAILY WORK TARGET</div>
-                <div className="hero-ring" style={{ '--progress': `${dayProgress}%` }}>
-                  <div><strong>{dayProgress}%</strong><small>completed</small></div>
-                </div>
-                <span className="hero-label">{settings.targetHours}h {String(settings.targetMinutes).padStart(2,'0')}m / day</span>
-                <p className="hero-sub">Track your hours. Know exactly when your workday is complete.</p>
-              </div>
-              <div className="hero-col">
-                <div className="hero-kicker">TIME REMAINING</div>
-                <strong className="hero-big">{remaining === 0 ? `+ ${fmt(extra)} extra` : fmt(remaining)}</strong>
-                <div className="hero-note">{remaining === 0 ? 'Daily target completed' : `To complete ${settings.targetHours}h ${String(settings.targetMinutes).padStart(2,'0')}m target`}</div>
-              </div>
-            </section>
-            <section className="stats">
-              <div className="stat-card"><div className="stat-top"><span>Break time</span><Coffee size={17} /></div><strong>{settings.breakMinutes} min</strong><small>Auto-deducted from duration</small></div>
-              <div className="stat-card stat-card--checkout"><div className="stat-top"><span>Check-out at</span><Clock3 size={17} /></div><strong>{hhmm(toSec(inTime) + TARGET + BREAKS)}</strong><small>To complete target</small></div>
-            </section>
-            <section className="panel">
-              <div className="panel-heading">
-                <div><h2>Settings</h2><p>Adjust your daily work target and break time.</p></div>
-              </div>
-              <div className="form-grid">
-                <label><span>Target hours</span><input type="number" min="1" max="24" value={settings.targetHours} onChange={e=>setSettings({...settings,targetHours:Math.max(1,Math.min(24,parseInt(e.target.value)||1))})} /></label>
-                <label><span>Target minutes</span><input type="number" min="0" max="59" value={settings.targetMinutes} onChange={e=>setSettings({...settings,targetMinutes:Math.max(0,Math.min(59,parseInt(e.target.value)||0))})} /></label>
-                <label><span>Break minutes</span><input type="number" min="0" max="120" value={settings.breakMinutes} onChange={e=>setSettings({...settings,breakMinutes:Math.max(0,Math.min(120,parseInt(e.target.value)||0))})} /></label>
-              </div>
-              <div className="break-strip">
-                <div><span>Daily target</span><strong>{settings.targetHours}h {String(settings.targetMinutes).padStart(2,'0')}m</strong><small>Per workday</small></div>
-                <div><span>Break deduction</span><strong>{settings.breakMinutes} min</strong><small>Auto-deducted</small></div>
-              </div>
-            </section>
-            <section className="panel">
-              <div className="panel-heading">
-                <div>
-                  <h2>Log your office hours</h2>
-                  <p>Add your clock-in and clock-out time for the day.</p>
-                </div>
-                <span className="auto-tag">BREAKS AUTO-DEDUCTED</span>
-              </div>
-              <div className="form-grid">
-                <label><span>Date</span><input type="date" value={today()} readOnly /></label>
-                <label><span>Clock in time</span><input type="time" value={inTime} onChange={e => setInTime(e.target.value)} step="1" /></label>
-                <label><span>Clock out time</span><input type="time" value={outTime} onChange={e => setOutTime(e.target.value)} step="1" /></label>
-              </div>
-              <div className="form-grid" style={{gridTemplateColumns:'1fr'}}>
-                <label><span>Note (optional)</span><textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Add a note for this day..." /></label>
-              </div>
-              <div className="calculation">
-                <div><span>Office duration</span><b>{fmt(elapsed)}</b></div>
-                <div><span>Break deduction</span><b>− {settings.breakMinutes} min</b></div>
-                <div className="net"><span>Net working time</span><b>{fmt(worked)}</b></div>
-                <div className="remaining-line"><span>{remaining === 0 ? 'Daily target achieved' : 'Still needed to reach target'}</span><b>{remaining === 0 ? `+ ${fmt(extra)} extra` : fmt(remaining)}</b></div>
-              </div>
-              <button className="save-btn" onClick={save}>{selected ? 'Update today' : 'Save today'}</button>
-            </section>
+        <div className="grid-3" style={{marginBottom: 'calc(var(--spacing) * 6)'}}>
+          <div className="stat-card">
+            <div className="stat-top"><div className="stat-icon"><Clock3 size={18} /></div></div>
+            <div className="stat-value accent">{fmt(worked)}</div>
+            <div className="stat-label">Net Working Time</div>
           </div>
-          <div className="col-right">
-            <section className="panel recent">
-              <div className="panel-heading">
-                <div>
-                  <h2>Recent days</h2>
-                  <p>Your latest saved attendance records.</p>
-                </div>
+          <div className="stat-card">
+            <div className="stat-top"><div className="stat-icon"><Timer size={18} /></div></div>
+            <div className="stat-value good">{remaining === 0 ? `+ ${fmt(extra)}` : fmt(remaining)}</div>
+            <div className="stat-label">Time Remaining</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-top"><div className="stat-icon"><Coffee size={18} /></div></div>
+            <div className="stat-value">{settings.breakMinutes} min</div>
+            <div className="stat-label">Break Deduction</div>
+          </div>
+        </div>
+
+        <div className="grid-2" style={{marginBottom: 'calc(var(--spacing) * 6)'}}>
+          <div className="card">
+            <div className="card-header"><span className="card-title">Log Today's Hours</span></div>
+            <div className="form-row">
+              <div className="form-field">
+                <label className="form-label">Clock In</label>
+                <input className="input" type="time" value={inTime} onChange={e => setInTime(e.target.value)} step="1" />
               </div>
-               {latest.length ? (
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                    <tr><th>Date</th><th>Clock in</th><th>Check-out at</th><th>Clock out</th><th>Net hours</th><th>Note</th><th>Status</th></tr>
+              <div className="form-field">
+                <label className="form-label">Clock Out</label>
+                <input className="input" type="time" value={outTime} onChange={e => setOutTime(e.target.value)} step="1" />
+              </div>
+            </div>
+            <div className="form-field" style={{marginTop: 'calc(var(--spacing) * 3)'}}>
+              <label className="form-label">Note (optional)</label>
+              <textarea className="input" value={note} onChange={e => setNote(e.target.value)} placeholder="Add a note for this day..." style={{minHeight: '80px', resize: 'vertical'}} />
+            </div>
+            <div style={{display: 'flex', flexWrap: 'wrap', gap: 'calc(var(--spacing) * 3)', marginTop: 'calc(var(--spacing) * 3)', alignItems: 'flex-end'}}>
+              <div style={{flex: '1 1 200px', fontSize: '13px', color: 'var(--color-muted)'}}>
+                <div><strong>Target:</strong> {settings.targetHours}h {String(settings.targetMinutes).padStart(2,'0')}m</div>
+                <div><strong>Break:</strong> {settings.breakMinutes} min</div>
+              </div>
+              <button className="btn btn-primary" onClick={save} style={{flex: '1 1 200px', minWidth: '200px'}}>
+                {selected ? 'Update Today' : 'Save Today'}
+              </button>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header"><span className="card-title">Today's Calculation</span></div>
+            <div style={{display: 'flex', flexDirection: 'column', gap: 'calc(var(--spacing) * 2)'}}>
+              <div style={{display: 'flex', justifyContent: 'space-between', paddingBottom: 'calc(var(--spacing) * 2)', borderBottom: '1px solid var(--color-line)'}}>
+                <span style={{color: 'var(--color-muted)'}}>Office Duration</span>
+                <span style={{fontWeight: 600, fontVariantNumeric: 'tabular-nums'}}>{fmt(elapsed)}</span>
+              </div>
+              <div style={{display: 'flex', justifyContent: 'space-between', paddingBottom: 'calc(var(--spacing) * 2)', borderBottom: '1px solid var(--color-line)'}}>
+                <span style={{color: 'var(--color-muted)'}}>Break Deduction</span>
+                <span style={{fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: 'var(--color-warn)'}}>− {settings.breakMinutes} min</span>
+              </div>
+              <div style={{display: 'flex', justifyContent: 'space-between', paddingBottom: 'calc(var(--spacing) * 2)', borderBottom: '1px solid var(--color-line)'}}>
+                <span style={{color: 'var(--color-accent)', fontWeight: 600}}>Net Working Time</span>
+                <span style={{fontWeight: 700, fontSize: '16px', fontVariantNumeric: 'tabular-nums', color: 'var(--color-accent)'}}>{fmt(worked)}</span>
+              </div>
+              <div style={{display: 'flex', justifyContent: 'space-between'}}>
+                <span style={{color: remaining === 0 ? 'var(--color-good)' : 'var(--color-warn)', fontWeight: 600}}>
+                  {remaining === 0 ? 'Target Achieved' : 'Still Needed'}
+                </span>
+                <span style={{fontWeight: 700, fontSize: '16px', fontVariantNumeric: 'tabular-nums', color: remaining === 0 ? 'var(--color-good)' : 'var(--color-warn)'}}>
+                  {remaining === 0 ? `+ ${fmt(extra)} extra` : fmt(remaining)}
+                </span>
+              </div>
+            </div>
+            <div style={{marginTop: 'calc(var(--spacing) * 4)', padding: 'calc(var(--spacing) * 4)', background: 'rgba(76, 194, 240, 0.1)', border: '1px solid rgba(76, 194, 240, 0.3)', borderRadius: 'var(--radius-xl)'}}>
+              <div style={{display: 'flex', alignItems: 'center', gap: 'calc(var(--spacing) * 2)', marginBottom: 'calc(var(--spacing) * 2)', color: 'var(--color-accent)', fontWeight: 600, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em'}}>
+                <Clock3 size={16} /> Check-out Target
+              </div>
+              <div className="checkout-target" style={{fontSize: '28px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--color-accent)', fontFamily: 'var(--font-display)', letterSpacing: '-0.025em'}}>
+                {checkoutTime}
+              </div>
+              <div style={{marginTop: 'calc(var(--spacing) * 1)', fontSize: '13px', color: 'var(--color-muted)'}}>
+                to complete your {settings.targetHours}h {String(settings.targetMinutes).padStart(2,'0')}m target
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <section className="section">
+          <div className="section-head">
+            <h2>Recent Days</h2>
+          </div>
+          <div className="card" style={{padding: 0}}>
+            {latest.length ? (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Date</th><th>Clock In</th><th>Target Out</th><th>Clock Out</th><th>Net Hours</th><th>Note</th><th>Status</th></tr>
                   </thead>
                   <tbody>
                     {latest.map(r => (
                       <tr key={r.date}>
                         <td>{prettyDate(r.date)}</td>
                         <td>{r.inTime}</td>
-                        <td><b>{hhmm(toSec(r.inTime) + TARGET + BREAKS)}</b></td>
+                        <td><strong>{hhmm(toSec(r.inTime) + TARGET + BREAKS)}</strong></td>
                         <td>{r.outTime}</td>
-                        <td><b>{fmt(r.worked)}</b></td>
-                        <td style={{maxWidth:'180px',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}} title={r.note || ''}>{r.note || '-'}</td>
-                            <td><span className={`status ${r.worked >= TARGET ? 'done' : 'short'}`}>{r.worked >= TARGET ? 'Completed' : 'Short by ' + fmt(TARGET - r.worked)}</span></td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                </div>
-              ) : (
-                <div className="empty">No records yet. Save your first workday above.</div>
-              )}
-            </section>
-            <section className="panel report">
-              <div className="report-head">
-                <div>
-                  <div className="eyebrow">MONTHLY SUMMARY</div>
-                  <h2>{monthName}</h2>
-                  <p>Review your attendance and working hours day by day.</p>
-                </div>
-                <div className="month-picker">
-                  <button onClick={() => { const d = new Date(`${month}-02T12:00:00`); d.setMonth(d.getMonth() - 1); setMonth(d.toISOString().slice(0, 7)); }}><ChevronLeft /></button>
-                  <input type="month" value={month} onChange={e => setMonth(e.target.value)} />
-                  <button onClick={() => { const d = new Date(`${month}-02T12:00:00`); d.setMonth(d.getMonth() + 1); setMonth(d.toISOString().slice(0, 7)); }}><ChevronRight /></button>
-                  <button className="export-btn" onClick={exportToExcel} title="Export to Excel"><Download size={16} /></button>
-                </div>
+                        <td><strong>{fmt(r.worked)}</strong></td>
+                        <td style={{maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}} title={r.note || ''}>{r.note || '—'}</td>
+                        <td><span className={`status ${r.worked >= TARGET ? 'status-done' : 'status-short'}`}>{r.worked >= TARGET ? 'Completed' : 'Short by ' + fmt(TARGET - r.worked)}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <section className="stats">
-                <div className="stat-card"><div className="stat-top"><span>Days recorded</span><CalendarDays size={17} /></div><strong>{monthRows.length}</strong><small>Attendance entries</small></div>
-                <div className="stat-card"><div className="stat-top"><span>Total net hours</span><Clock3 size={17} /></div><strong>{fmt(monthTotal)}</strong><small>Across recorded days</small></div>
-                <div className="stat-card"><div className="stat-top"><span>Daily average</span><TrendingUp size={17} /></div><strong>{fmt(avg)}</strong><small>Target: {settings.targetHours}h {String(settings.targetMinutes).padStart(2,'0')}m per day</small></div>
-              </section>
-              <section className="stats">
-                <div className="stat-card"><div className="stat-top"><span>Days in month</span><CalendarDays size={17} /></div><strong>{daysInMonth}</strong><small>Total calendar days</small></div>
-                <div className="stat-card"><div className="stat-top"><span>Completion rate</span><TrendingUp size={17} /></div><strong>{monthRows.length === 0 ? '0%' : Math.round((monthRows.length / daysInMonth) * 100)}%</strong><small>Of ${daysInMonth} days</small></div>
-              </section>
-            </section>
+            ) : (
+              <div className="empty">No records yet. Save your first workday above.</div>
+            )}
           </div>
-        </div>
+        </section>
+
+        <section className="section">
+          <div className="section-head">
+            <h2>Monthly Summary</h2>
+            <div className="month-nav">
+              <button className="month-btn" onClick={() => { const d = new Date(`${month}-02T12:00:00`); d.setMonth(d.getMonth() - 1); setMonth(d.toISOString().slice(0, 7)); }}><ChevronLeft size={18} /></button>
+              <select className="month-select" value={month} onChange={e => setMonth(e.target.value)}>
+                {Array.from({length: 12}, (_, i) => {
+                  const d = new Date(Number(month.slice(0,4)), i, 1);
+                  const val = d.toISOString().slice(0, 7);
+                  return <option key={val} value={val}>{d.toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}</option>;
+                })}
+              </select>
+              <button className="month-btn" onClick={() => { const d = new Date(`${month}-02T12:00:00`); d.setMonth(d.getMonth() + 1); setMonth(d.toISOString().slice(0, 7)); }}><ChevronRight size={18} /></button>
+              <button className="btn btn-secondary" onClick={exportToExcel} style={{marginLeft: 'calc(var(--spacing) * 3)', padding: 'calc(var(--spacing) * 2) calc(var(--spacing) * 3)', whiteSpace: 'nowrap'}}><Download size={16} /> Export</button>
+            </div>
+          </div>
+          <div className="grid-3" style={{marginBottom: 'calc(var(--spacing) * 4)'}}>
+            <div className="stat-card">
+              <div className="stat-top"><div className="stat-icon"><CalendarDays size={18} /></div></div>
+              <div className="stat-value">{monthRows.length}</div>
+              <div className="stat-label">Days Recorded</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top"><div className="stat-icon"><Clock3 size={18} /></div></div>
+              <div className="stat-value">{fmt(monthTotal)}</div>
+              <div className="stat-label">Total Net Hours</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top"><div className="stat-icon"><TrendingUp size={18} /></div></div>
+              <div className="stat-value">{fmt(avg)}</div>
+              <div className="stat-label">Daily Average</div>
+            </div>
+          </div>
+          <div className="grid-2">
+            <div className="stat-card">
+              <div className="stat-top"><div className="stat-icon"><CalendarDays size={18} /></div></div>
+              <div className="stat-value">{daysInMonth}</div>
+              <div className="stat-label">Days in Month</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-top"><div className="stat-icon"><TrendingUp size={18} /></div></div>
+              <div className="stat-value">{monthRows.length === 0 ? '0%' : Math.round((monthRows.length / daysInMonth) * 100)}%</div>
+              <div className="stat-label">Completion Rate</div>
+            </div>
+          </div>
+        </section>
 
         <footer className="footer">
-          Your records are saved locally in this browser. <span>Office Hours Tracker · v1.0</span>
+          <span>Your records are saved locally in this browser.</span>
+          <span>Office Hours Tracker · v1.0</span>
         </footer>
       </main>
     </div>
