@@ -226,7 +226,7 @@ function App() {
                 </span>
               </div>
             </div>
-            <div style={{marginTop: 'calc(var(--spacing) * 4)', padding: 'calc(var(--spacing) * 4)', background: 'rgba(76, 194, 240, 0.1)', border: '1px solid rgba(76, 194, 240, 0.3)', borderRadius: 'var(--radius-xl)'}}>
+            <div style={{marginTop: 'calc(var(--spacing) * 4)', padding: 'calc(var(--spacing) * 4)', background: 'rgba(100, 216, 54, 0.1)', border: '1px solid rgba(77, 201, 20, 0.3)', borderRadius: 'var(--radius-xl)'}}>
               <div style={{display: 'flex', alignItems: 'center', gap: 'calc(var(--spacing) * 2)', marginBottom: 'calc(var(--spacing) * 2)', color: 'var(--color-accent)', fontWeight: 600, fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em'}}>
                 <Clock3 size={16} /> Check-out Target
               </div>
