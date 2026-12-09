@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CalendarDays, Clock3, Coffee, Timer, TrendingUp, Trash2, BriefcaseBusiness, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarDays, Clock3, Coffee, Timer, TrendingUp, Trash2, BriefcaseBusiness, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import './style.css';
 
 const TARGET_DEFAULT = 510 * 60;
@@ -15,9 +16,9 @@ const hhmm = s => { if (!s) return '-'; const h = Math.floor(s / 3600) % 24; con
 
 function App() {
   const [records, setRecords] = useState(() => JSON.parse(localStorage.getItem('office-hours-records') || '[]'));
-  const [date, setDate] = useState(today());
   const [inTime, setInTime] = useState('09:30:00');
   const [outTime, setOutTime] = useState(nowTime());
+  const [note, setNote] = useState('');
   const [month, setMonth] = useState(today().slice(0, 7));
   const [settings, setSettings] = useState(() => {
     const s = JSON.parse(localStorage.getItem('office-hours-settings') || '{}');
@@ -38,14 +39,39 @@ function App() {
   const worked = Math.max(0, elapsed - BREAKS);
   const remaining = Math.max(0, TARGET - worked);
   const extra = Math.max(0, worked - TARGET);
-  const selected = records.find(r => r.date === date);
+  const selected = records.find(r => r.date === today());
   const dayProgress = Math.min(100, Math.round(worked / TARGET * 100));
 
   const save = () => {
     if (!inTime || !outTime) { alert('Please enter both clock-in and clock-out times.'); return; }
     const net = Math.max(0, duration(toSec(inTime), toSec(outTime)) - BREAKS);
-    const item = { date, inTime, outTime, worked: net, elapsed: duration(toSec(inTime), toSec(outTime)) };
-    setRecords(prev => [...prev.filter(r => r.date !== date), item].sort((a, b) => b.date.localeCompare(a.date)));
+    const item = { date: today(), inTime, outTime, worked: net, elapsed: duration(toSec(inTime), toSec(outTime)), note };
+    setRecords(prev => [...prev.filter(r => r.date !== today()), item].sort((a, b) => b.date.localeCompare(a.date)));
+    setNote('');
+  };
+
+  const exportToExcel = () => {
+    if (records.length === 0) {
+      alert('No records to export.');
+      return;
+    }
+    const wsData = [
+      ['Date', 'Clock In', 'Clock Out', 'Office Duration', 'Break Deduction (min)', 'Net Working Time', 'Note', 'Target Met'],
+      ...records.sort((a, b) => a.date.localeCompare(b.date)).map(r => [
+        prettyDate(r.date),
+        r.inTime,
+        r.outTime,
+        fmt(r.elapsed),
+        settings.breakMinutes,
+        fmt(r.worked),
+        r.note || '',
+        r.worked >= TARGET ? 'Yes' : 'No'
+      ])
+    ];
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+    XLSX.utils.book_append_sheet(wb, ws, 'Office Hours');
+    XLSX.writeFile(wb, `office-hours-${month}.xlsx`);
   };
 
   const latest = records.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
@@ -127,13 +153,12 @@ function App() {
                 <span className="auto-tag">BREAKS AUTO-DEDUCTED</span>
               </div>
               <div className="form-grid">
-                <label><span>Date</span><input type="date" value={date} onChange={e => { setDate(e.target.value); const r = records.find(x => x.date === e.target.value); if (r) { setInTime(r.inTime); setOutTime(r.outTime); } }} /></label>
+                <label><span>Date</span><input type="date" value={today()} readOnly /></label>
                 <label><span>Clock in time</span><input type="time" value={inTime} onChange={e => setInTime(e.target.value)} step="1" /></label>
                 <label><span>Clock out time</span><input type="time" value={outTime} onChange={e => setOutTime(e.target.value)} step="1" /></label>
               </div>
-              <div className="break-strip">
-                <div><Coffee size={17} /><span><b>Lunch break</b><small>Fixed duration</small></span><strong>30 min</strong></div>
-                <div><Coffee size={17} /><span><b>Tea break</b><small>Fixed duration</small></span><strong>15 min</strong></div>
+              <div className="form-grid" style={{gridTemplateColumns:'1fr'}}>
+                <label><span>Note (optional)</span><textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Add a note for this day..." /></label>
               </div>
               <div className="calculation">
                 <div><span>Office duration</span><b>{fmt(elapsed)}</b></div>
@@ -141,7 +166,7 @@ function App() {
                 <div className="net"><span>Net working time</span><b>{fmt(worked)}</b></div>
                 <div className="remaining-line"><span>{remaining === 0 ? 'Daily target achieved' : 'Still needed to reach target'}</span><b>{remaining === 0 ? `+ ${fmt(extra)} extra` : fmt(remaining)}</b></div>
               </div>
-              <button className="save-btn" onClick={save}>{selected ? 'Update this day' : 'Save daily record'}</button>
+              <button className="save-btn" onClick={save}>{selected ? 'Update today' : 'Save today'}</button>
             </section>
           </div>
           <div className="col-right">
@@ -152,25 +177,26 @@ function App() {
                   <p>Your latest saved attendance records.</p>
                 </div>
               </div>
-              {latest.length ? (
+               {latest.length ? (
                 <div className="table-wrap">
                   <table>
-<thead>
-                  <tr><th>Date</th><th>Clock in</th><th>Check-out at</th><th>Clock out</th><th>Net hours</th><th>Status</th></tr>
-                </thead>
-                <tbody>
-                  {latest.map(r => (
-                    <tr key={r.date}>
-                      <td>{prettyDate(r.date)}</td>
-                      <td>{r.inTime}</td>
-                      <td><b>{hhmm(toSec(r.inTime) + TARGET + BREAKS)}</b></td>
-                      <td>{r.outTime}</td>
-                      <td><b>{fmt(r.worked)}</b></td>
-                          <td><span className={`status ${r.worked >= TARGET ? 'done' : 'short'}`}>{r.worked >= TARGET ? 'Completed' : 'Short by ' + fmt(TARGET - r.worked)}</span></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                    <thead>
+                    <tr><th>Date</th><th>Clock in</th><th>Check-out at</th><th>Clock out</th><th>Net hours</th><th>Note</th><th>Status</th></tr>
+                  </thead>
+                  <tbody>
+                    {latest.map(r => (
+                      <tr key={r.date}>
+                        <td>{prettyDate(r.date)}</td>
+                        <td>{r.inTime}</td>
+                        <td><b>{hhmm(toSec(r.inTime) + TARGET + BREAKS)}</b></td>
+                        <td>{r.outTime}</td>
+                        <td><b>{fmt(r.worked)}</b></td>
+                        <td style={{maxWidth:'180px',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}} title={r.note || ''}>{r.note || '-'}</td>
+                            <td><span className={`status ${r.worked >= TARGET ? 'done' : 'short'}`}>{r.worked >= TARGET ? 'Completed' : 'Short by ' + fmt(TARGET - r.worked)}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                 </div>
               ) : (
                 <div className="empty">No records yet. Save your first workday above.</div>
@@ -187,6 +213,7 @@ function App() {
                   <button onClick={() => { const d = new Date(`${month}-02T12:00:00`); d.setMonth(d.getMonth() - 1); setMonth(d.toISOString().slice(0, 7)); }}><ChevronLeft /></button>
                   <input type="month" value={month} onChange={e => setMonth(e.target.value)} />
                   <button onClick={() => { const d = new Date(`${month}-02T12:00:00`); d.setMonth(d.getMonth() + 1); setMonth(d.toISOString().slice(0, 7)); }}><ChevronRight /></button>
+                  <button className="export-btn" onClick={exportToExcel} title="Export to Excel"><Download size={16} /></button>
                 </div>
               </div>
               <section className="stats">
