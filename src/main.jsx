@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CalendarDays, Clock3, Coffee, Timer, TrendingUp, ChevronLeft, ChevronRight, Download, BriefcaseBusiness, Plus } from 'lucide-react';
+import { QRCodeSVG as QRCode } from 'qrcode.react';
 import * as XLSX from 'xlsx';
 import './style.css';
 
@@ -197,7 +198,11 @@ function App() {
         </div>
 
         <div className="sidebar-section">
-          <div className="section-title">Today</div>
+          <div className="section-title text-center font-bold">Welcome to Office Hours</div>
+          {/* <a href="https://daily-dairy-bice.vercel.app/" target="_blank" rel="noopener noreferrer" className="scanner-link">https://daily-dairy-bice.vercel.app/</a> */}
+          <div className="scanner-qr">
+            <QRCode value="https://daily-dairy-bice.vercel.app/" size={120} />
+          </div>
           <div className="card">
             <div className="card-header">
               <span className="card-title">Live Summary</span>
