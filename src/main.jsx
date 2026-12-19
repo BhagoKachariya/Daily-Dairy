@@ -39,7 +39,8 @@ function App() {
 
   const [inTime, setInTime] = useState(getInitialInTime);
   const [outTime, setOutTime] = useState(nowTime());
-  const [note, setNote] = useState('');
+  const todayRecordInit = records.find(r => r.date === today());
+  const [note, setNote] = useState(todayRecordInit?.note || '');
   const [month, setMonth] = useState(today().slice(0, 7));
   const [leaves, setLeaves] = useState(() => JSON.parse(localStorage.getItem('office-hours-leaves') || '[]'));
   const [leaveTypes, setLeaveTypes] = useState(() => {
@@ -72,11 +73,12 @@ function App() {
   useEffect(() => localStorage.setItem('office-hours-settings', JSON.stringify(settings)), [settings]);
   useEffect(() => { const t = setInterval(() => setOutTime(nowTime()), 1000); return () => clearInterval(t); }, []);
 
-  // Load today's record inTime when records change
+  // Load today's record inTime and note when records change
   useEffect(() => {
     const todayRecord = records.find(r => r.date === today());
     if (todayRecord) {
       setInTime(todayRecord.inTime);
+      setNote(todayRecord.note || '');
     }
   }, [records]);
 
@@ -134,7 +136,6 @@ function App() {
     const net = Math.max(0, duration(toSec(inTime), toSec(outTime)) - BREAKS);
     const item = { date: today(), inTime, outTime, worked: net, elapsed: duration(toSec(inTime), toSec(outTime)), note };
     setRecords(prev => [...prev.filter(r => r.date !== today()), item].sort((a, b) => b.date.localeCompare(a.date)));
-    setNote('');
   };
 
   const exportToExcel = () => {
@@ -222,6 +223,10 @@ function App() {
             <div className="metric">
               <span className="metric-label"><span className="icon-sm"><Clock3 size={16} /></span>Clock Out</span>
               <span className="metric-value live">{outTime}</span>
+            </div>
+            <div className="form-field" style={{marginTop: 'calc(var(--spacing) * 3)'}}>
+              <label className="form-label">Note</label>
+              <textarea className="input" value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Add a note for today..." />
             </div>
             <button className="btn btn-primary" onClick={save} style={{marginTop: 'calc(var(--spacing) * 3)'}}>
               {selected ? 'Update Today' : 'Save Today'}
@@ -414,7 +419,7 @@ function App() {
                           <td data-label="Date"><span>{prettyDate(r.date)}</span></td>
                           <td data-label="Clock In"><span>{r.inTime}</span></td>
                           <td data-label="Target Out"><strong>{hhmm12(toSec(r.inTime) + TARGET + BREAKS)}</strong></td>
-                          <td data-label="Clock Out"><span>{r.outTime}</span></td>
+                          <td data-label="Clock Out"><span>{r.outTime ? hhmm12(toSec(r.outTime)) : '-'}</span></td>
                           <td data-label="Net Hours"><strong>{fmt(r.worked)}</strong></td>
                           <td data-label="Note"><span className="cell-note" title={r.note || ''}>{r.note || '—'}</span></td>
                           <td data-label="Status"><span className={`status ${r.worked >= TARGET ? 'status-done' : 'status-short'}`}>{r.worked >= TARGET ? 'Completed' : 'Short by ' + fmt(TARGET - r.worked)}</span></td>
