@@ -1671,8 +1671,8 @@ tbody tr:hover td {
   }
 }
 
-/* ===== History inline edit ===== */
-.small { font-size: 12px; }
+/* ===== History inline edit (disabled) ===== */
+/* .small { font-size: 12px; }
 
 .btn-outline {
   background: transparent;
@@ -1714,4 +1714,4 @@ tbody tr:hover td {
   .row-actions .btn { width: 100%; justify-content: center; }
   .recent-table th:last-child,
   .recent-table td:last-child { width: auto; }
-}
+} */

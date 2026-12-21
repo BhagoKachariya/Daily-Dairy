@@ -274,17 +274,13 @@ function App() {
         {activeTab === 'history' && (
           <HistoryView
             recentEntries={recentEntries}
-            records={records}
-            setRecords={setRecords}
             targetSeconds={TARGET}
             breakSeconds={BREAKS}
             prettyDate={prettyDate}
             hhmm12={hhmm12}
             toSec={toSec}
-            duration={duration}
             fmt={fmt}
             exportToExcel={exportToExcel}
-            showToast={showToast}
           />
         )}
 
